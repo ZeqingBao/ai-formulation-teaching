@@ -4,3 +4,7 @@ __pycache__/
 .DS_Store
 data/mp_dataset_initial_formulation.xlsx
 data/solubility_user_download.*
+_dist/
+.jupyterlite_build/
+.jupyterlite.doit.db
+ai_formulation_assets_*/

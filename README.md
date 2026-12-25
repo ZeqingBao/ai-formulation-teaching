@@ -18,7 +18,15 @@ Open `index.html` in a browser to read the six core lessons, executed outputs an
 | 06 Virtual SDL and LLMs | Advanced, weeks 9–12 | Published CMC workflow; synthetic screening, mock LLM outputs and failure events |
 | 07 PLGA extension | Foundations, weeks 2, 4–8/project | Public CC BY dataset; file unavailable in current environment, actual-data branch untested |
 
-## Run
+## Run without installing Python locally (preferred)
+
+- **Google Colab:** download the self-contained edition under `online/colab/`, then open https://colab.research.google.com/ and upload the notebook. Select Run all. Each online notebook embeds the public dataset, exact source license and helper code, verifies their hashes, and installs missing packages only inside Colab. No Drive mount or repository clone required. A Google account is generally required to run/save notebooks. Free resources are subject to Colab limits.
+- **Browser lab (JupyterLite):** the `online/lite/` notebooks use the Python (Pyodide) kernel and load scientific libraries automatically using piplite. No account, server or paid AI needed; first load needs internet and packages/browser support can vary. Download your notebook to keep a copy. The optional PLGA extension still needs the external public data file.
+- **Static lesson pages:** use the executed outputs and equivalent reasoning-based assessment if neither online route is accessible.
+
+These online editions passed local embedded-payload and lesson logic tests. Colab's hosted runtime and the JupyterLite browser package initialization have not yet been verified. The local file preview provides honest download/upload instructions and hides direct browser launch until a built deployment exists.
+
+## Optional local run
 
 Download or clone the repository (or extract the course pack). From the project directory, using Python 3.10 or later:
 
@@ -54,4 +62,5 @@ Development checks: all seven notebooks' code cells ran in the development envir
 
 ## Publication
 
-Static HTML, CSS, local charts, data and notebooks are suitable for GitHub Pages. Keep applicant CVs, job materials, and unpublished research outside this repository. Publish only after content and sharing review. No credentials or API keys are needed. The code is newly created for instruction; licensing of newly authored materials is for the project owner to decide. The upstream data license is retained separately.
+Static HTML, CSS, local charts, data and notebooks are suitable for GitHub Pages. The workflow in `.github/workflows/pages.yml` creates an allowlisted artifact for the standalone public repository `ZeqingBao/ai-formulation-teaching` only. Once the repository is published, choose Settings → Pages → Source: GitHub Actions, then run the workflow. It installs JupyterLite, builds `play/` from the portable notebooks and verifies the notebook contents. Only after successful build does it generate `deployment.json`; the site progressively enables the direct Colab links (pinned to the deployed commit) and browser lab. The workflow and public runtime have not yet been executed remotely. To test the static artifact locally, run `python scripts/build_pages.py --static-only --output /tmp/unique-course-preview`. To build the actual browser lab locally, install `requirements-lite.txt` and omit `--static-only`.
+ Keep applicant CVs, job materials, and unpublished research outside this repository. Publish only after content and sharing review. No credentials or API keys are needed. The code is newly created for instruction; licensing of newly authored materials is for the project owner to decide. The upstream data license is retained separately.

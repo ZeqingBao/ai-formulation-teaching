@@ -1,0 +1,51 @@
+name: Build and deploy teaching resources
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: teaching-pages
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.repository == 'ZeqingBao/ai-formulation-teaching' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install scientific and browser-build dependencies
+        run: python -m pip install -r requirements.txt -r requirements-lite.txt
+      - name: Regenerate self-contained editions
+        run: python scripts/build_online.py
+      - name: Verify notebook payload and core code in clean working directories
+        env:
+          MPLBACKEND: Agg
+        run: python tests/verify_online.py
+      - name: Verify course files
+        run: |
+          python tests/verify_project.py
+          node tests/verify_online_links.js
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Build and verify JupyterLite and site artifact
+        run: python scripts/build_pages.py --output _dist --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --public
+      - name: Upload site only
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
