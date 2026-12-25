@@ -18,7 +18,7 @@ function renderSchedule(){
     const b=document.createElement("button");b.type="button";b.className="week-button"+(i===week?" active":"");b.setAttribute("aria-current",i===week?"page":"false");
     const demo=course==="foundations"&&i===2;
     for(const [cls,txt] of [["week-num",String(i+1).padStart(2,"0")],["week-title",title],["week-lock",demo?(unlocked?"✓":"▣"):"—"]]){const s=document.createElement("span");s.className=cls;s.textContent=txt;b.append(s)}
-    b.setAttribute("aria-label","Week "+(i+1)+": "+title+(demo?(unlocked?", unlocked":", locked"):", not implemented"));b.addEventListener("click",()=>{week=i;renderSchedule();renderLesson();$("lesson").focus()});return b;
+    b.setAttribute("aria-label","Week "+(i+1)+": "+title+(demo?(unlocked?", unlocked":", locked"):", not implemented"));b.addEventListener("click",()=>{week=i;renderSchedule();renderLesson();$("lesson").focus({preventScroll:true})});return b;
   }));
 }
 function renderLesson(){
@@ -30,7 +30,7 @@ function renderLesson(){
   if(show)drawActive();
 }
 
-$("unlock-form").addEventListener("submit",ev=>{ev.preventDefault();if($("password").value==="EDA-demo"){unlocked=true;renderSchedule();renderLesson();$("lesson").focus()}else{$("unlock-error").textContent="Incorrect access code. Try again.";$("password").focus()}});
+$("unlock-form").addEventListener("submit",ev=>{ev.preventDefault();if($("password").value==="EDA-demo"){unlocked=true;renderSchedule();renderLesson();$("lesson").focus({preventScroll:true})}else{$("unlock-error").textContent="Incorrect access code. Try again.";$("password").focus()}});
 $("relock").addEventListener("click",()=>{unlocked=false;renderSchedule();renderLesson();$("password").focus()});
 function populate(id,def){const el=$(id);for(const [key,label] of Object.entries(fields)){const opt=document.createElement("option");opt.value=key;opt.textContent=label;el.append(opt)}el.value=def}
 populate("dist-feature","Size");populate("scatter-x","Drug");populate("scatter-y","Size");populate("scale-a","Drug");populate("scale-b","Size");
@@ -73,7 +73,7 @@ function scalingPlot(){const t=canvas("scaleChart");if(!t)return;const {ctx:c,w,
  const title={raw:"Raw values on a shared axis",standard:"Standardized values",minmax:"Min–max scaled values",robust:"Robust scaled values"};
  const expl={raw:"Raw values preserve units, but Euclidean distances can be dominated by variables with larger numerical scales.",standard:"Standardization subtracts the mean and divides by the population standard deviation. A nonconstant feature has mean zero and standard deviation one.",minmax:"Min–max scaling maps the observed minimum and maximum to 0 and 1. A single extreme observation can compress the rest.",robust:"Robust scaling subtracts the median and divides by the interquartile range, reducing the effect of extreme values on the scaling parameters."};
  const klass={standard:"StandardScaler",minmax:"MinMaxScaler",robust:"RobustScaler"};
- $("scale-title").textContent=title[m];$("scale-summary").textContent=expl[m]+" Each row shows the median, interquartile box, full range and individual observations.";
+ $("scale-title").textContent=title[m];$("scale-summary").textContent="Box: interquartile range; line: median; whiskers: full range; dots: individual observations.";
  $("scaling-explainer").textContent=expl[m];
  $("scale-stats").replaceChildren(...[[ka,sa],[kb,sb]].map(([k,s])=>{const tr=document.createElement("tr");for(const v of [fields[k],fmt(s.mean,3),fmt(s.sd,3),fmt(s.median,3),fmt(s.iqr,3)]){const td=document.createElement("td");td.textContent=v;tr.append(td)}return tr}));
  const pair=JSON.stringify([ka,kb]);$("scale-code").textContent=m==="raw"?`X = valid[${pair}]\nX_scaled = X.copy()`:`from sklearn.preprocessing import ${klass[m]}\nX_scaled = ${klass[m]}().fit_transform(valid[${pair}])`;
