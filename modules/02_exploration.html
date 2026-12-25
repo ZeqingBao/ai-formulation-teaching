@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Use composition-only representations to identify patterns without claiming mechanisms."><title>Explore formulation space with PCA and clustering | AI &amp; Formulation</title><link rel="stylesheet" href="../assets/style.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><div class="top-inner"><a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>AI &amp; Formulation<small>Teaching resources</small></span></a><nav aria-label="Main navigation"><a href="../index.html#foundations">Foundations</a><a href="../index.html#advanced">Advanced SDL</a><a href="../index.html#start">Start here</a><a href="../index.html#sources">Data &amp; sources</a></nav></div></header><main id="main"><section class="lesson-hero"><div class="wrap"><a class="crumb" href="../index.html">Course overview</a><p class="kicker">Foundations · Week 4</p><h1>Explore formulation space with PCA and clustering</h1><p class="lead">Use composition-only representations to identify patterns without claiming mechanisms.</p><div class="lesson-meta"><span>60 min</span><span>Published experimental data</span></div><a class="button primary" href="../notebooks/02_exploration.ipynb" download>Download Jupyter notebook ↓</a><a class="button secondary" href="../index.html#start">Set up your environment</a></div></section><article class="reading"><p><strong>Learning objectives:</strong> scale composition features, interpret PCA loadings and assess clustering stability. The 176 real candidate records come from the <a href="https://doi.org/10.1021/acs.molpharmaceut.5c00933">open aceclofenac campaign</a>. The task is exploratory rather than a claim about causal mechanisms or independent validation.</p><h3>1. Represent the formulations (15 min)</h3><p>Use only published drug/excipient fractions; the two phase-specific composition sums induce dependencies. Standardization changes the importance of rare ingredients. Do not include size, PDI, quality or theoretical loading in clustering; they are outcome or derived columns.</p><details class="code-cell"><summary>Python input · Cell 1</summary><pre><code>from pathlib import Path
+import sys
+ROOT = Path.cwd()
+if not (ROOT / &quot;lab_utils.py&quot;).exists():
+    ROOT = ROOT.parent
+assert (ROOT / &quot;lab_utils.py&quot;).exists(), &quot;Start Jupyter from the repository or notebooks folder.&quot;
+sys.path.insert(0, str(ROOT))
+import numpy as np
+import pandas as pd
+import lab_utils as u</code></pre></details><details class="code-cell"><summary>Python input · Cell 2</summary><pre><code>df = u.load_nano()
+X = df[u.FEATURES].to_numpy(float)
+scores,loadings,explained = u.pca(X,2)
+print(&quot;Explained variance fractions:&quot;, np.round(explained,3))
+loading_table = pd.DataFrame(loadings.T, index=u.FEATURES, columns=[&quot;PC1&quot;,&quot;PC2&quot;])
+print(loading_table.round(3).to_string())</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">Explained variance fractions: [0.249 0.182]
+         PC1    PC2
+Drug   0.484  0.029
+SL_1  -0.124 -0.249
+SL_2  -0.197 -0.311
+SL_3   0.060 -0.232
+LL_1  -0.130  0.115
+LL_2  -0.182  0.380
+LL_3  -0.197 -0.388
+P_1   -0.242 -0.075
+P_2   -0.276  0.333
+P_3    0.449  0.024
+S_1   -0.289 -0.340
+S_2    0.097  0.329
+S_3   -0.221  0.286
+Water  0.376 -0.236
+</pre></div><h3>2. Cluster on all scaled design inputs (15 min)</h3><p>We use k-means in the full scaled feature space rather than only two plotted components. Cluster labels are arbitrary. Compare the counts for each cluster and review the mean composition by cluster. Then look at quality *after* clustering, not as an input.</p><details class="code-cell"><summary>Python input · Cell 3</summary><pre><code>mean,sd = u.standardize_fit(X)
+Z = (X-mean)/sd
+labels,centres = u.kmeans(Z,k=3,seed=12)
+view = df.assign(cluster=labels,PC1=scores[:,0],PC2=scores[:,1])
+print(view.groupby(&quot;cluster&quot;).agg(n=(&quot;trial_index&quot;,&quot;size&quot;),mean_PC1=(&quot;PC1&quot;,&quot;mean&quot;),mean_PC2=(&quot;PC2&quot;,&quot;mean&quot;),quality_fraction=(&quot;Formulation Quality&quot;,&quot;mean&quot;)).round(3).to_string())
+print(view.groupby(&quot;cluster&quot;)[u.FEATURES].mean().round(3).to_string())
+try:
+    import matplotlib.pyplot as plt
+    fig,ax=plt.subplots(figsize=(6.4,4.0))
+    for j in sorted(set(labels)):
+        pick=labels==j
+        ax.scatter(scores[pick,0],scores[pick,1],s=25,alpha=.8,label=f&quot;Cluster {j}&quot;,marker=[&quot;o&quot;,&quot;s&quot;,&quot;^&quot;][j])
+    ax.set(xlabel=f&quot;PC1 ({explained[0]:.1%})&quot;,ylabel=f&quot;PC2 ({explained[1]:.1%})&quot;,title=&quot;Published nanoformulation inputs: PCA&quot;)
+    ax.legend(frameon=False);fig.tight_layout()
+except ImportError:
+    print(&quot;Use the tables if matplotlib is unavailable.&quot;)</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">          n  mean_PC1  mean_PC2  quality_fraction
+cluster                                          
+0        49    -1.884    -1.709             0.612
+1        80    -0.389     1.494             0.838
+2        47     2.627    -0.762             0.766
+          Drug   SL_1   SL_2   SL_3   LL_1   LL_2   LL_3    P_1    P_2    P_3    S_1    S_2    S_3  Water
+cluster                                                                                                  
+0        0.146  0.076  0.093  0.052  0.072  0.135  0.145  0.086  0.089  0.107  0.407  0.213  0.169  0.211
+1        0.235  0.007  0.006  0.014  0.083  0.255  0.012  0.059  0.145  0.185  0.011  0.457  0.306  0.225
+2        0.396  0.028  0.006  0.062  0.047  0.055  0.032  0.015  0.008  0.350  0.006  0.421  0.004  0.569
+</pre></div><figure class="chart"><img src="../assets/02_cell3_0.png" alt="Explore formulation space with PCA and clustering chart; numerical outputs are available in the preceding table."><figcaption>Executed chart · Published experimental data</figcaption></figure><h3>3. Is the grouping robust? (10 min)</h3><p>Compare two seeds using a co-membership metric that is invariant to label renaming. This is descriptive, not a formal validation of optimal cluster count. The expected agreement depends on the number and size of groups.</p><details class="code-cell"><summary>Python input · Cell 4</summary><pre><code>other,_ = u.kmeans(Z,k=3,seed=19)
+upper = np.triu_indices(len(labels),1)
+agree = ((labels[:,None]==labels[None,:]) == (other[:,None]==other[None,:]))[upper].mean()
+print(&quot;Pairwise co-membership agreement:&quot;, round(float(agree),3))</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">Pairwise co-membership agreement: 0.975
+</pre></div><h3>Exercise (20 min)</h3><ol><li>Compare the largest absolute PC1 and PC2 loadings. Describe two plausible composition patterns and why they are not evidence of mechanism.</li><li>Repeat with k=2 and k=4, and with unscaled inputs. Explain any differences without assigning meaning to arbitrary cluster numbers.</li><li>Propose a prospective experimental check of one pattern; identify a confounder such as the adaptive iteration or composition constraint.</li></ol><p><strong>Assessment (6 points):</strong> justified representation (2), interpretation and stability (2), limitation and next measurement (2). Use the printed loadings and cluster tables if you cannot run the notebook. Optional: use scikit-learn PCA and KMeans to confirm qualitative behavior; signs/labels may differ.</p></article><nav class="lesson-nav" aria-label="Lesson navigation"><a href="01_problem-and-data.html">← From pharmaceutical question to dataset</a><a href="03_prediction-and-validation.html">Next: Predict size and screen quality without leakage →</a></nav></main><footer><div><strong>AI &amp; Formulation</strong><p>Proposed teaching materials by Zeqing Bao, PhD. Not an officially approved University of Toronto course.</p></div><a href="../index.html">Course overview ↑</a></footer></body></html>

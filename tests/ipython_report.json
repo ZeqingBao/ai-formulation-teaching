@@ -1,0 +1,53 @@
+{
+  "environment": {
+    "python": "3.8.5 (default, Sep  4 2020, 02:22:02) \n[Clang 10.0.0 ]",
+    "numpy": "1.19.2",
+    "pandas": "1.1.3",
+    "IPython": "7.19.0"
+  },
+  "method": "IPython run_cell, nbformat validation (legacy validator checks 4.4 subset without minor-version cell IDs); kernel transport unavailable in restricted environment.",
+  "results": [
+    {
+      "notebook": "01_problem-and-data.ipynb",
+      "status": "passed",
+      "note": "All code cells passed",
+      "seconds": 0.04
+    },
+    {
+      "notebook": "02_exploration.ipynb",
+      "status": "passed",
+      "note": "All code cells passed",
+      "seconds": 0.23
+    },
+    {
+      "notebook": "03_prediction-and-validation.ipynb",
+      "status": "passed",
+      "note": "All code cells passed",
+      "seconds": 0.5
+    },
+    {
+      "notebook": "04_active-learning-and-bo.ipynb",
+      "status": "passed",
+      "note": "All code cells passed",
+      "seconds": 0.14
+    },
+    {
+      "notebook": "05_multiobjective.ipynb",
+      "status": "passed",
+      "note": "All code cells passed",
+      "seconds": 0.17
+    },
+    {
+      "notebook": "06_virtual-sdl.ipynb",
+      "status": "passed",
+      "note": "All code cells passed",
+      "seconds": 0.03
+    },
+    {
+      "notebook": "07_plga-extension.ipynb",
+      "status": "passed",
+      "note": "Optional PLGA file missing; actual-data branch not run",
+      "seconds": 0.03
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "state": "passed",
+  "published_data_rows": 176,
+  "notebooks": 7,
+  "executed_code_cells": 28,
+  "generated_charts": 4,
+  "html_pages": 8,
+  "checks": "Source blob SHA, failure encodings, objective formulas, split/budget/monotonic invariants, proposal constraints, local links, notebook JSON/PNG outputs, ZIP integrity."
+}

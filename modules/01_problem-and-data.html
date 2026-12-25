@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Define the decision, inspect the evidence, and separate inputs, measured outcomes and proxies."><title>From pharmaceutical question to dataset | AI &amp; Formulation</title><link rel="stylesheet" href="../assets/style.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><div class="top-inner"><a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>AI &amp; Formulation<small>Teaching resources</small></span></a><nav aria-label="Main navigation"><a href="../index.html#foundations">Foundations</a><a href="../index.html#advanced">Advanced SDL</a><a href="../index.html#start">Start here</a><a href="../index.html#sources">Data &amp; sources</a></nav></div></header><main id="main"><section class="lesson-hero"><div class="wrap"><a class="crumb" href="../index.html">Course overview</a><p class="kicker">Foundations · Weeks 1–3</p><h1>From pharmaceutical question to dataset</h1><p class="lead">Define the decision, inspect the evidence, and separate inputs, measured outcomes and proxies.</p><div class="lesson-meta"><span>60 min</span><span>Published data + reading + synthetic toy</span></div><a class="button primary" href="../notebooks/01_problem-and-data.ipynb" download>Download Jupyter notebook ↓</a><a class="button secondary" href="../index.html#start">Set up your environment</a></div></section><article class="reading"><p><strong>Learning objectives:</strong> identify a formulation decision; distinguish inputs, outcomes and proxies; audit provenance, units and missingness.</p><p><strong>Before class (10 min):</strong> Read Figures 4–6 of Bao et al., <a href="https://doi.org/10.1186/s13321-024-00911-3">binary-solvent solubility study</a>. Explain why solvent composition, temperature and drug identity matter. Which measurements would you request for an unseen drug? This is a published case, not a reproduction of the original model or figures.</p><h3>1. Inspect published data (15 min)</h3><p>We use the openly reported aceclofenac nanoformulation campaign from Bao et al., <a href="https://doi.org/10.1021/acs.molpharmaceut.5c00933">Molecular Pharmaceutics 2025</a>. The <a href="https://github.com/ZeqingBao/SDL5_Nano/blob/main/1st_round_screening/aggregated_data.csv">original aggregate CSV</a> is bundled unchanged. Each row is an aggregated candidate from one campaign; it is not an independent drug or clinical observation. Read the data provenance document in the repository.</p><details class="code-cell"><summary>Python input · Cell 1</summary><pre><code>from pathlib import Path
+import sys
+ROOT = Path.cwd()
+if not (ROOT / &quot;lab_utils.py&quot;).exists():
+    ROOT = ROOT.parent
+assert (ROOT / &quot;lab_utils.py&quot;).exists(), &quot;Start Jupyter from the repository or notebooks folder.&quot;
+sys.path.insert(0, str(ROOT))
+import numpy as np
+import pandas as pd
+import lab_utils as u</code></pre></details><details class="code-cell"><summary>Python input · Cell 2</summary><pre><code>df = u.load_nano()
+print(&quot;Records, columns:&quot;, df.shape)
+print(&quot;Missing cells:&quot;, int(df.isna().sum().sum()))
+print(df[[&quot;trial_index&quot;,&quot;iteration&quot;,&quot;Drug&quot;,&quot;Size&quot;,&quot;PDI&quot;,&quot;Formulation Quality&quot;,&quot;Theoretical loading&quot;]].head(6).to_string(index=False))</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">Records, columns: (176, 31)
+Missing cells: 0
+ trial_index  iteration   Drug         Size       PDI  Formulation Quality  Theoretical loading
+           0          0  0.096  1000.000000  1.000000                    0                0.000
+           1          0  0.166  1000.000000  1.000000                    0                0.000
+           2          0  0.118   316.596269  0.369441                    1                0.118
+           3          0  0.016   252.343655  0.359479                    1                0.016
+           4          0  0.048   323.625351  0.432044                    1                0.048
+           5          0  0.173   225.073171  0.299149                    1                0.173
+</pre></div><h3>2. Quality is a separate question (15 min)</h3><p>The source analysis examines records passing its formulation-quality screen. Failed rows use penalty codes (Size 1000, PDI 1), not physical particle-size measurements. Theoretical loading is calculated from the drug fraction and quality flag; it is not measured drug loading. Do not train a size regression on failure codes as if they were DLS measurements. Do not use measured PDI, size, quality, or any derived outcome as a design-time predictor.</p><details class="code-cell"><summary>Python input · Cell 3</summary><pre><code>quality = df.groupby(&quot;Formulation Quality&quot;).agg(n=(&quot;trial_index&quot;,&quot;size&quot;),min_size=(&quot;Size&quot;,&quot;min&quot;),max_size=(&quot;Size&quot;,&quot;max&quot;))
+print(quality.to_string())
+print(&quot;Organic-phase sum range:&quot;, df[u.ORGANIC].sum(axis=1).agg([&quot;min&quot;,&quot;max&quot;]).round(4).to_dict())
+print(&quot;Aqueous-phase sum range:&quot;, df[u.AQUEOUS].sum(axis=1).agg([&quot;min&quot;,&quot;max&quot;]).round(4).to_dict())
+assert np.allclose(df[&quot;Theoretical loading&quot;], df[&quot;Drug&quot;] * df[&quot;Formulation Quality&quot;])</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">                       n     min_size     max_size
+Formulation Quality                               
+0                     43  1000.000000  1000.000000
+1                    133    31.299594   323.625351
+Organic-phase sum range: {&#x27;min&#x27;: 0.998, &#x27;max&#x27;: 1.002}
+Aqueous-phase sum range: {&#x27;min&#x27;: 0.999, &#x27;max&#x27;: 1.001}
+</pre></div><h3>3. A synthetic solubility illustration (10 min)</h3><p>The following dimensionless response is a deliberately simple *simulation*, not solubility measured in the published study. Observe how solvent fraction and temperature can interact; never use these values to recommend a real formulation.</p><details class="code-cell"><summary>Python input · Cell 4</summary><pre><code>fraction = np.array([0.0,0.25,0.5,0.75,1.0])
+temps = [298,308,318]
+toy = pd.DataFrame({&quot;solvent_fraction&quot;:fraction})
+for T in temps:
+    toy[f&quot;toy_response_{T}K&quot;] = 0.2 + 1.4*fraction + .008*(T-298)*(1+fraction)
+print(toy.round(3).to_string(index=False))</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0"> solvent_fraction  toy_response_298K  toy_response_308K  toy_response_318K
+             0.00               0.20               0.28               0.36
+             0.25               0.55               0.65               0.75
+             0.50               0.90               1.02               1.14
+             0.75               1.25               1.39               1.53
+             1.00               1.60               1.76               1.92
+</pre></div><h3>Exercise (20 min)</h3><ol><li>Write one prediction question about solvent solubility and one decision question about nanoformulation optimization. Identify inputs, response, units, constraints and who needs the result.</li><li>Select a legitimate design-time input set and list three columns that must not enter the regression. Explain the failure code and theoretical loading.</li><li>Compare two rows of the toy table and interpret the temperature–composition interaction. Explain which real measurements are needed before a pharmaceutical decision.</li></ol><p><strong>Assessment (6 points):</strong> question and endpoint (2), data audit and leakage reasoning (2), evidence and limitations (2). No programming speed criterion.</p><p><strong>No-account alternative:</strong> work from the printed tables and submit the same explanations. The optional PLGA extension uses a second published dataset once downloaded.</p></article><nav class="lesson-nav" aria-label="Lesson navigation"><a href="../index.html">← Course overview</a><a href="02_exploration.html">Next: Explore formulation space with PCA and clustering →</a></nav></main><footer><div><strong>AI &amp; Formulation</strong><p>Proposed teaching materials by Zeqing Bao, PhD. Not an officially approved University of Toronto course.</p></div><a href="../index.html">Course overview ↑</a></footer></body></html>

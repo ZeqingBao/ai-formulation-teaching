@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Compare uncertainty sampling and expected improvement against random selection under equal budgets."><title>Active learning and Bayesian optimization | AI &amp; Formulation</title><link rel="stylesheet" href="../assets/style.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><div class="top-inner"><a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>AI &amp; Formulation<small>Teaching resources</small></span></a><nav aria-label="Main navigation"><a href="../index.html#foundations">Foundations</a><a href="../index.html#advanced">Advanced SDL</a><a href="../index.html#start">Start here</a><a href="../index.html#sources">Data &amp; sources</a></nav></div></header><main id="main"><section class="lesson-hero"><div class="wrap"><a class="crumb" href="../index.html">Course overview</a><p class="kicker">Advanced SDL · Foundation 10–11; Advanced 4–6</p><h1>Active learning and Bayesian optimization</h1><p class="lead">Compare uncertainty sampling and expected improvement against random selection under equal budgets.</p><div class="lesson-meta"><span>75 min</span><span>Synthetic experimental pool</span></div><a class="button primary" href="../notebooks/04_active-learning-and-bo.ipynb" download>Download Jupyter notebook ↓</a><a class="button secondary" href="../index.html#start">Set up your environment</a></div></section><article class="reading"><p><strong>Learning objectives:</strong> separate prediction-focused learning from objective-driven search, interpret surrogate uncertainty, and compare acquisition rules with a matched budget. Both methods use a sequential select–measure–update loop; their typical goals differ, and they are not rigidly mutually exclusive.</p><h3>1. Build a virtual design space (15 min)</h3><p>This is a finite <strong>synthetic</strong> three-component simplex. The response is an arbitrary cost, not measured solubility or a recommended formulation. Every feasible vector is nonnegative and sums to one. The test set is disjoint from all acquisitions.</p><details class="code-cell"><summary>Python input · Cell 1</summary><pre><code>from pathlib import Path
+import sys
+ROOT = Path.cwd()
+if not (ROOT / &quot;lab_utils.py&quot;).exists():
+    ROOT = ROOT.parent
+assert (ROOT / &quot;lab_utils.py&quot;).exists(), &quot;Start Jupyter from the repository or notebooks folder.&quot;
+sys.path.insert(0, str(ROOT))
+import numpy as np
+import pandas as pd
+import lab_utils as u</code></pre></details><details class="code-cell"><summary>Python input · Cell 2</summary><pre><code>pool = u.formulation_pool(.1)
+print(&quot;Candidate count:&quot;,len(pool))
+print(&quot;First five fraction vectors:&quot;)
+print(pool[:5])
+assert (pool&gt;=0).all() and np.allclose(pool.sum(axis=1),1)</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">Candidate count: 66
+First five fraction vectors:
+[[0.  0.  1. ]
+ [0.  0.1 0.9]
+ [0.  0.2 0.8]
+ [0.  0.3 0.7]
+ [0.  0.4 0.6]]
+</pre></div><h3>2. Surrogate and acquisition (20 min)</h3><p>A Gaussian process (GP) with a fixed RBF kernel approximates the synthetic response. Its standard deviation gives a model-based uncertainty measure, not a guarantee of calibrated experimental uncertainty. For prediction-focused active learning, select the candidate with maximum posterior SD. For minimization BO use expected improvement over the best observed cost. Random selection is the baseline. The function exposes only selected labels to the GP.</p><p>For each strategy: 8 common initial points, 12 sequential points, and 15 untouched test points. Use the same seed for the initial partition and budget. Examine errors as well as best observed cost rather than defining one universally best algorithm.</p><details class="code-cell"><summary>Python input · Cell 3</summary><pre><code>records=[]
+for seed in [1,2,3]:
+    histories={}
+    for strategy in [&quot;random&quot;,&quot;uncertainty&quot;,&quot;EI&quot;]:
+        log, indices, test_indices = u.sequential_trial(strategy,seed)
+        histories[strategy]=indices[:8]
+        records.append(log)
+    assert histories[&quot;random&quot;]==histories[&quot;uncertainty&quot;]==histories[&quot;EI&quot;]
+hist = pd.concat(records,ignore_index=True)
+print(hist[hist.n.isin([8,12,16,20])].groupby([&quot;strategy&quot;,&quot;n&quot;])[[&quot;test_mae&quot;,&quot;best&quot;]].mean().round(4).to_string())</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">                test_mae    best
+strategy    n                   
+EI          8     0.0833  0.1916
+            12    0.0666  0.1609
+            16    0.0813  0.1609
+            20    0.0532  0.1609
+random      8     0.0833  0.1916
+            12    0.0854  0.1916
+            16    0.0684  0.1916
+            20    0.0695  0.1802
+uncertainty 8     0.0833  0.1916
+            12    0.0586  0.1916
+            16    0.0471  0.1836
+            20    0.0473  0.1836
+</pre></div><h3>3. Compare outcomes (15 min)</h3><p>Test MAE measures prediction over the held-out pool. Best observed cost measures the optimization outcome. Smaller is better for both. Report each seed, not only the best run; different strategies can win on different seeds.</p><details class="code-cell"><summary>Python input · Cell 4</summary><pre><code>print(hist[hist.n.eq(20)].pivot(index=&quot;seed&quot;,columns=&quot;strategy&quot;,values=&quot;test_mae&quot;).round(4).to_string())
+print(hist[hist.n.eq(20)].pivot(index=&quot;seed&quot;,columns=&quot;strategy&quot;,values=&quot;best&quot;).round(4).to_string())
+try:
+    import matplotlib.pyplot as plt
+    fig,axes=plt.subplots(1,2,figsize=(8,3.5))
+    for st,color,style in [(&quot;random&quot;,&quot;#687681&quot;,&quot;--&quot;),(&quot;uncertainty&quot;,&quot;#12645f&quot;,&quot;-&quot;),(&quot;EI&quot;,&quot;#a66221&quot;,&quot;-.&quot;)]:
+        trace=hist[hist.strategy==st].groupby(&quot;n&quot;)[[&quot;test_mae&quot;,&quot;best&quot;]].mean()
+        axes[0].plot(trace.index,trace.test_mae,label=st,color=color,linestyle=style)
+        axes[1].plot(trace.index,trace.best,label=st,color=color,linestyle=style)
+    axes[0].set(xlabel=&quot;Simulated evaluations&quot;,ylabel=&quot;Held-out MAE&quot;,title=&quot;Prediction-focused learning&quot;)
+    axes[1].set(xlabel=&quot;Simulated evaluations&quot;,ylabel=&quot;Best synthetic cost&quot;,title=&quot;Objective-driven search&quot;)
+    axes[0].legend(frameon=False);fig.tight_layout()
+except ImportError:
+    pass</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">strategy      EI  random  uncertainty
+seed                                 
+1         0.0375  0.1026       0.0398
+2         0.0418  0.0307       0.0472
+3         0.0803  0.0752       0.0549
+strategy      EI  random  uncertainty
+seed                                 
+1         0.1649  0.1649       0.1989
+2         0.1589  0.2169       0.1929
+3         0.1589  0.1589       0.1589
+</pre></div><figure class="chart"><img src="../assets/04_cell4_0.png" alt="Active learning and Bayesian optimization chart; numerical outputs are available in the preceding table."><figcaption>Executed chart · Synthetic experimental pool</figcaption></figure><h3>Exercise (25 min)</h3><ol><li>Describe the two acquisition rules in words. Explain why maximum uncertainty may sample a region with no useful formulation performance.</li><li>Plot test MAE and best cost against number of evaluations (or use the printed table). Report the mean and variation across seeds; do not assume a win.</li><li>Modify one common parameter (initial set size or budget), then compare all strategies under exactly the same new constraint. Discuss a realistic experiment in which measurement cost differs by candidate.</li></ol><p><strong>Assessment (6 points):</strong> fair design (2), correct metrics (2), pharmaceutical reasoning and limitations (2). All values are simulated. No robot or paid cloud service needed. Reference: Hickman et al., <a href="https://doi.org/10.1039/D4DD00115J">Atlas: a brain for self-driving laboratories</a>, section on sequential BO.</p></article><nav class="lesson-nav" aria-label="Lesson navigation"><a href="03_prediction-and-validation.html">← Predict size and screen quality without leakage</a><a href="05_multiobjective.html">Next: Multi-objective formulation optimization →</a></nav></main><footer><div><strong>AI &amp; Formulation</strong><p>Proposed teaching materials by Zeqing Bao, PhD. Not an officially approved University of Toronto course.</p></div><a href="../index.html">Course overview ↑</a></footer></body></html>

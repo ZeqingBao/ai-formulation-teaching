@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+data/mp_dataset_initial_formulation.xlsx
+data/solubility_user_download.*

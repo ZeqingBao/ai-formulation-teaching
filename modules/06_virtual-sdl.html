@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Audit screening errors, check experiment proposals, and design a safe human-reviewed loop."><title>Virtual SDL, screening quality and responsible LLMs | AI &amp; Formulation</title><link rel="stylesheet" href="../assets/style.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><div class="top-inner"><a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>AI &amp; Formulation<small>Teaching resources</small></span></a><nav aria-label="Main navigation"><a href="../index.html#foundations">Foundations</a><a href="../index.html#advanced">Advanced SDL</a><a href="../index.html#start">Start here</a><a href="../index.html#sources">Data &amp; sources</a></nav></div></header><main id="main"><section class="lesson-hero"><div class="wrap"><a class="crumb" href="../index.html">Course overview</a><p class="kicker">Advanced SDL · Weeks 9–12</p><h1>Virtual SDL, screening quality and responsible LLMs</h1><p class="lead">Audit screening errors, check experiment proposals, and design a safe human-reviewed loop.</p><div class="lesson-meta"><span>75 min</span><span>Published case + synthetic workflow</span></div><a class="button primary" href="../notebooks/06_virtual-sdl.ipynb" download>Download Jupyter notebook ↓</a><a class="button secondary" href="../index.html#start">Set up your environment</a></div></section><article class="reading"><p><strong>Learning objectives:</strong> connect design, execution, observation and data; distinguish screening proxies and reference measurements; validate LLM suggestions against constraints and evidence.</p><p>Read Bao et al., <a href="https://doi.org/10.1016/j.colsurfa.2025.139041">automated surfactant critical micelle concentration determination</a>. Map its two-round measurement workflow. Measuring CMC is not equivalent to optimizing drug solubility. Use this real published case for discussion; the following logs are invented for instruction and no robot is connected.</p><h3>1. Measure the quality of an optical screen (20 min)</h3><p>These <strong>synthetic</strong> labels simulate screening and independent reference-assay pass/fail decisions. No clinical threshold, instrument accuracy or solubilized drug concentration is claimed. Use the reference labels to find false positives and false negatives.</p><details class="code-cell"><summary>Python input · Cell 1</summary><pre><code>from pathlib import Path
+import sys
+ROOT = Path.cwd()
+if not (ROOT / &quot;lab_utils.py&quot;).exists():
+    ROOT = ROOT.parent
+assert (ROOT / &quot;lab_utils.py&quot;).exists(), &quot;Start Jupyter from the repository or notebooks folder.&quot;
+sys.path.insert(0, str(ROOT))
+import numpy as np
+import pandas as pd
+import lab_utils as u</code></pre></details><details class="code-cell"><summary>Python input · Cell 2</summary><pre><code>screen = pd.DataFrame({&quot;candidate&quot;:list(&quot;ABCDEFGHIJ&quot;),
+                        &quot;screen_pass&quot;:[1,1,0,1,0,1,0,1,0,0],
+                        &quot;reference_pass&quot;:[1,0,1,1,0,1,0,0,0,0],
+                        &quot;uncertainty&quot;:[.09,.20,.18,.07,.04,.05,.12,.24,.08,.06]})
+print(screen.to_string(index=False))
+print(u.classification_metrics(screen.reference_pass,screen.screen_pass))</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">candidate  screen_pass  reference_pass  uncertainty
+        A            1               1         0.09
+        B            1               0         0.20
+        C            0               1         0.18
+        D            1               1         0.07
+        E            0               0         0.04
+        F            1               1         0.05
+        G            0               0         0.12
+        H            1               0         0.24
+        I            0               0         0.08
+        J            0               0         0.06
+{&#x27;TP&#x27;: 3, &#x27;TN&#x27;: 4, &#x27;FP&#x27;: 2, &#x27;FN&#x27;: 1, &#x27;precision&#x27;: 0.6, &#x27;recall&#x27;: 0.75, &#x27;accuracy&#x27;: 0.7}
+</pre></div><p>A false-positive screen pass could waste confirmatory resources or lead to an unsupported conclusion; a false negative can discard a useful candidate. Select three follow-up measurements while considering high uncertainty and coverage of both screen classes. Reference labels are exposed here only for demonstration; do not rely on unmeasured reference labels in a live choice.</p><h3>2. Audit mock LLM experiment proposals (15 min)</h3><p>The following proposed vectors are handcrafted *mock* LLM outputs, not results from an actual paid model. Check for shape, numerical feasibility, constraints and duplicates. A feasible suggestion is still not authority to execute a physical experiment.</p><details class="code-cell"><summary>Python input · Cell 3</summary><pre><code>completed=[(0.2,0.3,0.5),(.4,.4,.2)]
+proposals=[(&quot;P1&quot;,(.2,.3,.5)),(&quot;P2&quot;,(.7,.6,-.3)),
+           (&quot;P3&quot;,(.3,.3,.4)),(&quot;P4&quot;,(.1,.5)),(&quot;P5&quot;,(&quot;unknown&quot;,.5,.5))]
+for name,vec in proposals:
+    print(name, u.check_proposal(vec,completed))</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">P1 hold: duplicate; replicate requires justification
+P2 reject: composition constraint
+P3 hold: feasible candidate; human review required
+P4 reject: composition constraint
+P5 reject: nonnumeric
+</pre></div><h3>3. Simulate failure handling (15 min)</h3><p>A virtual run log distinguishes a failed measurement from a poor measured result. A failed measurement has no numerical response, not an invented zero. The next step requires review. This small record is not an executable robot protocol.</p><details class="code-cell"><summary>Python input · Cell 4</summary><pre><code>log=pd.DataFrame([
+ {&quot;trial_id&quot;:&quot;T01&quot;,&quot;candidate&quot;:&quot;A&quot;,&quot;status&quot;:&quot;valid&quot;,&quot;screen_pass&quot;:1,&quot;event&quot;:&quot;record and review&quot;},
+ {&quot;trial_id&quot;:&quot;T02&quot;,&quot;candidate&quot;:&quot;B&quot;,&quot;status&quot;:&quot;failed measurement&quot;,&quot;screen_pass&quot;:None,&quot;event&quot;:&quot;hold and investigate&quot;},
+ {&quot;trial_id&quot;:&quot;T03&quot;,&quot;candidate&quot;:&quot;C&quot;,&quot;status&quot;:&quot;valid&quot;,&quot;screen_pass&quot;:0,&quot;event&quot;:&quot;retain poor outcome&quot;},
+ {&quot;trial_id&quot;:&quot;T04&quot;,&quot;candidate&quot;:&quot;D&quot;,&quot;status&quot;:&quot;pending human review&quot;,&quot;screen_pass&quot;:None,&quot;event&quot;:&quot;do not execute&quot;},
+])
+assert log.loc[log.status.eq(&quot;failed measurement&quot;),&quot;screen_pass&quot;].isna().all()
+print(log.to_string(index=False))</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">trial_id candidate                status  screen_pass                 event
+     T01         A                 valid          1.0     record and review
+     T02         B    failed measurement          NaN  hold and investigate
+     T03         C                 valid          0.0   retain poor outcome
+     T04         D  pending human review          NaN        do not execute
+</pre></div><h3>Exercise (25 min)</h3><ol><li>Draw a decision–execution–observation–data loop, indicating required metadata, QC controls and a safe stop/restart. Locate the two-round CMC workflow on it.</li><li>Explain which three candidates to confirm within a budget, including at least one predicted screen failure. Define independent concentration/loading and stability tests appropriate to the pharmaceutical question. Do not treat optical screening as quantitative concentration.</li><li>Review each mock proposal, record accept/reject/hold and reasoning. Propose a human approval criterion and a log for AI assistance. If using an LLM, disclose it, use only public/synthetic information, and verify against this task&#x27;s constraints and sources. The provided mock output is equally acceptable.</li></ol><p><strong>Assessment (6 points):</strong> evidence/quality controls (2), safe orchestration and failure recovery (2), AI audit and scientific justification (2). For the capstone, use modules 04–05 and this workflow, three seeds with 8 initial and 12 sequential candidates per strategy, fixed scaling/reference point, versioned logs, stopping criteria and independent validation. Optional lab demonstrations would require independent authorization; completion requires no device access.</p></article><nav class="lesson-nav" aria-label="Lesson navigation"><a href="05_multiobjective.html">← Multi-objective formulation optimization</a><a href="07_plga-extension.html">Next: Optional PLGA study-level validation extension →</a></nav></main><footer><div><strong>AI &amp; Formulation</strong><p>Proposed teaching materials by Zeqing Bao, PhD. Not an officially approved University of Toronto course.</p></div><a href="../index.html">Course overview ↑</a></footer></body></html>

@@ -1,0 +1,44 @@
+{
+  "python": "3.8.5",
+  "numpy": "1.19.2",
+  "pandas": "1.1.3",
+  "execution_method": "Sequential Python execution of notebook cells; Jupyter kernel verification recorded separately if performed",
+  "results": [
+    {
+      "notebook": "01_problem-and-data.ipynb",
+      "code_cells": 4,
+      "status": "Python cell execution passed"
+    },
+    {
+      "notebook": "02_exploration.ipynb",
+      "code_cells": 4,
+      "status": "Python cell execution passed"
+    },
+    {
+      "notebook": "03_prediction-and-validation.ipynb",
+      "code_cells": 5,
+      "status": "Python cell execution passed"
+    },
+    {
+      "notebook": "04_active-learning-and-bo.ipynb",
+      "code_cells": 4,
+      "status": "Python cell execution passed"
+    },
+    {
+      "notebook": "05_multiobjective.ipynb",
+      "code_cells": 4,
+      "status": "Python cell execution passed"
+    },
+    {
+      "notebook": "06_virtual-sdl.ipynb",
+      "code_cells": 4,
+      "status": "Python cell execution passed"
+    },
+    {
+      "notebook": "07_plga-extension.ipynb",
+      "code_cells": 3,
+      "status": "Python cells passed; actual PLGA data branch not executed"
+    }
+  ],
+  "elapsed_seconds": 4.19
+}

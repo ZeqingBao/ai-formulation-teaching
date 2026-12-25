@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Distinguish four formulation objectives, interpret a Pareto front and compare approximate hypervolume."><title>Multi-objective formulation optimization | AI &amp; Formulation</title><link rel="stylesheet" href="../assets/style.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><div class="top-inner"><a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>AI &amp; Formulation<small>Teaching resources</small></span></a><nav aria-label="Main navigation"><a href="../index.html#foundations">Foundations</a><a href="../index.html#advanced">Advanced SDL</a><a href="../index.html#start">Start here</a><a href="../index.html#sources">Data &amp; sources</a></nav></div></header><main id="main"><section class="lesson-hero"><div class="wrap"><a class="crumb" href="../index.html">Course overview</a><p class="kicker">Advanced SDL · Week 8</p><h1>Multi-objective formulation optimization</h1><p class="lead">Distinguish four formulation objectives, interpret a Pareto front and compare approximate hypervolume.</p><div class="lesson-meta"><span>75 min</span><span>Published case + synthetic optimization</span></div><a class="button primary" href="../notebooks/05_multiobjective.ipynb" download>Download Jupyter notebook ↓</a><a class="button secondary" href="../index.html#start">Set up your environment</a></div></section><article class="reading"><p><strong>Learning objectives:</strong> define objective direction and feasibility, explain Pareto dominance and quantify trade-offs using a fixed hypervolume reference point.</p><p>Read Figure 2 of the <a href="https://doi.org/10.26434/chemrxiv-2025-h69wz">published aceclofenac case</a> (open preprint) and the <a href="https://doi.org/10.1021/acs.molpharmaceut.5c00933">final article</a>. Size and PDI are measured for screened candidates, theoretical loading is not direct concentration, and excipient count is a complexity measure. In this notebook the numerical optimization uses synthetic proxy costs, not the article&#x27;s measurements.</p><h3>1. Define four costs (15 min)</h3><p>We minimize dimensionless size, PDI, inverse-loading and complexity proxies. The formulas in lab_utils.py are chosen for illustration. Lower inverse loading means higher hypothetical loading. All candidates satisfy the toy simplex; these are not recipes.</p><details class="code-cell"><summary>Python input · Cell 1</summary><pre><code>from pathlib import Path
+import sys
+ROOT = Path.cwd()
+if not (ROOT / &quot;lab_utils.py&quot;).exists():
+    ROOT = ROOT.parent
+assert (ROOT / &quot;lab_utils.py&quot;).exists(), &quot;Start Jupyter from the repository or notebooks folder.&quot;
+sys.path.insert(0, str(ROOT))
+import numpy as np
+import pandas as pd
+import lab_utils as u</code></pre></details><details class="code-cell"><summary>Python input · Cell 2</summary><pre><code>pool = u.formulation_pool(.1)
+costs = u.synthetic_objectives(pool)
+names=[&quot;size_proxy&quot;,&quot;PDI_proxy&quot;,&quot;inverse_loading_proxy&quot;,&quot;complexity_proxy&quot;]
+print(pd.DataFrame(costs[:6],columns=names).round(3).to_string(index=False))
+mask=u.pareto_mask(costs)
+print(&quot;Non-dominated candidates in complete synthetic pool (oracle for instruction only):&quot;,mask.sum())</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0"> size_proxy  PDI_proxy  inverse_loading_proxy  complexity_proxy
+      0.450      0.270                  0.902             0.333
+      0.418      0.214                  0.897             0.667
+      0.394      0.171                  0.892             0.667
+      0.378      0.141                  0.887             0.667
+      0.370      0.124                  0.882             0.667
+      0.370      0.120                  0.876             0.667
+Non-dominated candidates in complete synthetic pool (oracle for instruction only): 20
+</pre></div><h3>2. Benchmark sequential strategies (25 min)</h3><p>Compare random sampling and an illustrative scalarized BO algorithm. At each iteration draw positive weights and use expected improvement over the scalarized observed costs; this is not a full expected hypervolume improvement implementation. Fixed dimensionless objective definitions, reference = [1.2,1.2,1.2,1.2], and 4096 common uniform Monte Carlo points estimate dominated hypervolume. A larger estimate is better *under this fixed definition*; it is approximate, not a universal score.</p><details class="code-cell"><summary>Python input · Cell 3</summary><pre><code>reference = np.full(4,1.2)
+samples=np.random.default_rng(712).uniform(0,reference,(4096,4))
+logs=[]
+for seed in [1,2,3]:
+    for strategy in [&quot;random&quot;,&quot;scalarized BO&quot;]:
+        h,x,c=u.multiobjective_trial(strategy,seed,samples,reference)
+        logs.append(h)
+        if seed==1 and strategy==&quot;scalarized BO&quot;:
+            example_x,example_costs=x,c
+history=pd.concat(logs,ignore_index=True)
+print(history[history.n.isin([8,12,16,20])].groupby([&quot;strategy&quot;,&quot;n&quot;])[&quot;HV_est&quot;].agg([&quot;mean&quot;,&quot;std&quot;]).round(4).to_string())</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">                    mean     std
+strategy      n                 
+random        8   0.3176  0.1333
+              12  0.5096  0.0137
+              16  0.5398  0.0331
+              20  0.5689  0.0336
+scalarized BO 8   0.3176  0.1333
+              12  0.6563  0.1269
+              16  0.7400  0.0104
+              20  0.7487  0.0070
+</pre></div><h3>3. Select candidates for confirmation (15 min)</h3><p>Print the sampled non-dominated set. A scientist may prefer lower complexity, higher loading or stricter size limits, but no simulated candidate is clinically validated. Identify two qualitatively different choices and plan real tests of size, direct concentration/loading and stability.</p><details class="code-cell"><summary>Python input · Cell 4</summary><pre><code>mask=u.pareto_mask(example_costs)
+front=pd.DataFrame(np.column_stack([example_x[mask],example_costs[mask]]),columns=[&quot;a&quot;,&quot;b&quot;,&quot;c&quot;]+names)
+print(front.round(3).to_string(index=False))
+try:
+    import matplotlib.pyplot as plt
+    fig,axes=plt.subplots(1,2,figsize=(8,3.8))
+    for st,color,style in [(&quot;random&quot;,&quot;#687681&quot;,&quot;--&quot;),(&quot;scalarized BO&quot;,&quot;#12645f&quot;,&quot;-&quot;)]:
+        trace=history[history.strategy==st].groupby(&quot;n&quot;).HV_est.mean()
+        axes[0].plot(trace.index,trace,label=st,color=color,linestyle=style)
+    axes[0].set(xlabel=&quot;Simulated evaluations&quot;,ylabel=&quot;Estimated HV&quot;,title=&quot;Common-reference hypervolume&quot;)
+    axes[0].legend(frameon=False)
+    axes[1].scatter(example_costs[:,0],example_costs[:,2],c=&quot;#abb8b6&quot;,label=&quot;Sampled&quot;)
+    axes[1].scatter(example_costs[mask,0],example_costs[mask,2],c=&quot;#12645f&quot;,marker=&quot;D&quot;,label=&quot;4D non-dominated&quot;)
+    axes[1].set(xlabel=&quot;Size proxy (min)&quot;,ylabel=&quot;Inverse loading (min)&quot;,title=&quot;Two-objective projection&quot;)
+    axes[1].legend(fontsize=8,frameon=False);fig.tight_layout()
+except ImportError:
+    pass</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">   a    b    c  size_proxy  PDI_proxy  inverse_loading_proxy  complexity_proxy
+ 0.4  0.6  0.0       0.236      0.177                  0.570             0.667
+ 0.6  0.4  0.0       0.235      0.196                  0.430             0.667
+ 0.1  0.5  0.4       0.315      0.132                  0.811             1.000
+ 0.2  0.3  0.5       0.281      0.165                  0.761             1.000
+ 0.8  0.2  0.0       0.319      0.267                  0.290             0.667
+ 0.5  0.5  0.0       0.225      0.180                  0.500             0.667
+ 1.0  0.0  0.0       0.486      0.390                  0.150             0.333
+ 0.0  1.0  0.0       0.490      0.296                  0.850             0.333
+ 0.0  0.0  1.0       0.450      0.270                  0.902             0.333
+ 0.9  0.1  0.0       0.392      0.322                  0.220             0.667
+ 0.0  0.4  0.6       0.370      0.124                  0.882             0.667
+</pre></div><figure class="chart"><img src="../assets/05_cell4_0.png" alt="Multi-objective formulation optimization chart; numerical outputs are available in the preceding table."><figcaption>Executed chart · Published case + synthetic optimization</figcaption></figure><h3>Exercise (20 min)</h3><ol><li>Explain dominance of one synthetic candidate and non-dominance of two others. Why does changing objective scaling or the reference point change hypervolume?</li><li>Repeat with 8192 common MC points and compare ranking/stability. Keep the reference, starts and budget fixed across strategies. Discuss seed-to-seed variation.</li><li>Choose two trade-off candidates and specify independent analytical confirmation, replicate controls and a stopping rule.</li></ol><p><strong>Assessment (6 points):</strong> objective directions and constraints (2), fair quantitative comparison (2), rationale and confirmation plan (2). Submit the printed front annotated if a notebook is unavailable.</p></article><nav class="lesson-nav" aria-label="Lesson navigation"><a href="04_active-learning-and-bo.html">← Active learning and Bayesian optimization</a><a href="06_virtual-sdl.html">Next: Virtual SDL, screening quality and responsible LLMs →</a></nav></main><footer><div><strong>AI &amp; Formulation</strong><p>Proposed teaching materials by Zeqing Bao, PhD. Not an officially approved University of Toronto course.</p></div><a href="../index.html">Course overview ↑</a></footer></body></html>

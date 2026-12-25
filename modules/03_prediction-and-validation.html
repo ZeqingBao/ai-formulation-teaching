@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Compare baselines, model selection, and within-campaign chronological holdout."><title>Predict size and screen quality without leakage | AI &amp; Formulation</title><link rel="stylesheet" href="../assets/style.css"></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><div class="top-inner"><a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>AI &amp; Formulation<small>Teaching resources</small></span></a><nav aria-label="Main navigation"><a href="../index.html#foundations">Foundations</a><a href="../index.html#advanced">Advanced SDL</a><a href="../index.html#start">Start here</a><a href="../index.html#sources">Data &amp; sources</a></nav></div></header><main id="main"><section class="lesson-hero"><div class="wrap"><a class="crumb" href="../index.html">Course overview</a><p class="kicker">Foundations · Weeks 5–8</p><h1>Predict size and screen quality without leakage</h1><p class="lead">Compare baselines, model selection, and within-campaign chronological holdout.</p><div class="lesson-meta"><span>75 min</span><span>Published experimental data</span></div><a class="button primary" href="../notebooks/03_prediction-and-validation.ipynb" download>Download Jupyter notebook ↓</a><a class="button secondary" href="../index.html#start">Set up your environment</a></div></section><article class="reading"><p><strong>Learning objectives:</strong> use a regression and a classification task, fit preprocessing on training data only, and distinguish row-wise splits from a prospective-like within-campaign split.</p><p>The real source dataset is one aceclofenac campaign. Regression is conditional on a passed formulation-quality screen. A separate classification model addresses the screen itself. Real prediction for a new drug would require independent drug-level data. The small examples use transparent ridge and nearest-neighbor algorithms in NumPy, with an optional scikit-learn decision tree. They are not production models.</p><h3>1. Define splits before looking at test outcomes (15 min)</h3><p>Reserve iterations 0–7 for training, 8 for tuning, and 9–10 for final testing. The sequence is adaptive; a chronological holdout is a stricter reflection of later iterations than shuffling rows, but not independent external validation. Restrict features to pre-characterization fractions.</p><details class="code-cell"><summary>Python input · Cell 1</summary><pre><code>from pathlib import Path
+import sys
+ROOT = Path.cwd()
+if not (ROOT / &quot;lab_utils.py&quot;).exists():
+    ROOT = ROOT.parent
+assert (ROOT / &quot;lab_utils.py&quot;).exists(), &quot;Start Jupyter from the repository or notebooks folder.&quot;
+sys.path.insert(0, str(ROOT))
+import numpy as np
+import pandas as pd
+import lab_utils as u</code></pre></details><details class="code-cell"><summary>Python input · Cell 2</summary><pre><code>df = u.load_nano()
+X = df[u.FEATURES].to_numpy(float)
+accepted = df[&quot;Formulation Quality&quot;].eq(1).to_numpy()
+train = df.iteration.le(7).to_numpy()
+val = df.iteration.eq(8).to_numpy()
+test = df.iteration.ge(9).to_numpy()
+y = df.Size.to_numpy(float)
+print(&quot;All counts:&quot;, train.sum(),val.sum(),test.sum())
+print(&quot;Quality-passed regression counts:&quot;, (train&amp;accepted).sum(),(val&amp;accepted).sum(),(test&amp;accepted).sum())
+assert not (train&amp;test).any() and not (val&amp;test).any()</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">All counts: 128 16 32
+Quality-passed regression counts: 96 16 21
+</pre></div><h3>2. Regression (20 min)</h3><p>Select ridge regularization and number of neighbors using only iteration 8. Use the median of the training size as a simple baseline. After selection, refit to training and validation accepted rows, then calculate test mean absolute error in nm. Do not select the model again based on that test result.</p><details class="code-cell"><summary>Python input · Cell 3</summary><pre><code>tr,va,te = train&amp;accepted,val&amp;accepted,test&amp;accepted
+alphas = [0.1,1,10,100]
+ks = [3,5,9]
+alpha = min(alphas,key=lambda a:u.mae(y[va],u.ridge_predict(X[tr],y[tr],X[va],a)))
+k = min(ks,key=lambda j:u.mae(y[va],u.knn_predict(X[tr],y[tr],X[va],j)))
+fit = tr|va
+preds = {&quot;median baseline&quot;: np.full(te.sum(), np.median(y[fit])),
+         f&quot;ridge (alpha={alpha})&quot;:u.ridge_predict(X[fit],y[fit],X[te],alpha),
+         f&quot;kNN (k={k})&quot;:u.knn_predict(X[fit],y[fit],X[te],k)}
+try:
+    from sklearn.tree import DecisionTreeRegressor
+    depths = [2,3,4]
+    depth = min(depths,key=lambda d:u.mae(y[va],DecisionTreeRegressor(max_depth=d,random_state=12).fit(X[tr],y[tr]).predict(X[va])))
+    tree = DecisionTreeRegressor(max_depth=depth,random_state=12).fit(X[fit],y[fit])
+    preds[f&quot;tree (depth={depth})&quot;] = tree.predict(X[te])
+except ImportError:
+    print(&quot;Optional scikit-learn tree unavailable; the NumPy comparisons still run.&quot;)
+errors=pd.DataFrame([{&quot;model&quot;:m,&quot;test_MAE_nm&quot;:u.mae(y[te],p)} for m,p in preds.items()])
+print(errors.round(2).to_string(index=False))
+try:
+    import matplotlib.pyplot as plt
+    fig,ax=plt.subplots(figsize=(6.4,3.5))
+    ax.barh(errors.model,errors.test_MAE_nm,color=&quot;#28766c&quot;)
+    ax.set(xlabel=&quot;Mean absolute error (nm; lower is better)&quot;,title=&quot;Published data: later-iteration holdout&quot;)
+    ax.invert_yaxis();fig.tight_layout()
+except ImportError:
+    pass</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">             model  test_MAE_nm
+   median baseline        56.48
+ ridge (alpha=0.1)        29.72
+         kNN (k=3)        43.17
+    tree (depth=4)        66.12
+</pre></div><figure class="chart"><img src="../assets/03_cell3_0.png" alt="Predict size and screen quality without leakage chart; numerical outputs are available in the preceding table."><figcaption>Executed chart · Published experimental data</figcaption></figure><h3>3. Classification (15 min)</h3><p>Use all candidates to predict the reported screen label. Compare a majority baseline with kNN (k fixed at 5 before testing). A positive prediction is a reported quality-screen pass, not proof of therapeutic efficacy.</p><details class="code-cell"><summary>Python input · Cell 4</summary><pre><code>fit = train|val
+q = accepted.astype(int)
+base = np.full(test.sum(), int(q[fit].mean()&gt;=0.5))
+prob = u.knn_predict(X[fit],q[fit],X[test],5)
+metrics = pd.DataFrame([{&quot;model&quot;:&quot;majority&quot;,**u.classification_metrics(q[test],base)},
+                        {&quot;model&quot;:&quot;kNN, fixed k=5&quot;,**u.classification_metrics(q[test],prob&gt;=.5)}])
+print(metrics.round(3).to_string(index=False))</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">          model  TP  TN  FP  FN  precision  recall  accuracy
+       majority  21   0  11   0      0.656     1.0     0.656
+ kNN, fixed k=5  21   0  11   0      0.656     1.0     0.656
+</pre></div><h3>4. Row-wise comparison (10 min)</h3><p>The random split uses the same counts of accepted training, validation and test candidates. Tune ridge independently on the row-wise validation subset before evaluating its test subset. This is descriptive: it mixes campaign stages and cannot establish external drug-level generalization. Do not tune using either test result.</p><details class="code-cell"><summary>Python input · Cell 5</summary><pre><code>idx = np.flatnonzero(accepted)
+rng = np.random.default_rng(41)
+random_order = rng.permutation(idx)
+row_test = random_order[:te.sum()]
+row_val = random_order[te.sum():te.sum()+va.sum()]
+row_train = random_order[te.sum()+va.sum():]
+row_alpha = min(alphas,key=lambda a:u.mae(y[row_val],u.ridge_predict(X[row_train],y[row_train],X[row_val],a)))
+row_fit = np.concatenate([row_train,row_val])
+row_pred = u.ridge_predict(X[row_fit],y[row_fit],X[row_test],row_alpha)
+print(&quot;Row-wise MAE (nm):&quot;, round(u.mae(y[row_test],row_pred),2))
+print(&quot;Chronological MAE (nm):&quot;, round(u.mae(y[te],preds[f&quot;ridge (alpha={alpha})&quot;]),2))
+print(&quot;Different data distributions and overlap can change both errors.&quot;)</code></pre></details><div class="output"><p class="output-label">Executed output</p><pre tabindex="0">Row-wise MAE (nm): 17.46
+Chronological MAE (nm): 29.72
+Different data distributions and overlap can change both errors.
+</pre></div><h3>Exercise (15 min)</h3><ol><li>Explain why the failure code and dependent theoretical loading would be invalid regression features; distinguish screening classification and conditional size prediction.</li><li>Justify a metric and baseline. Explain why a single small test set is not enough to establish superiority.</li><li>Design a PLGA study-level holdout with distinct grouped tuning and testing. Which grouping or features prevent repeated observations from leaking? Use the optional extension once the public file is available.</li></ol><p><strong>Assessment (6 points):</strong> appropriate question and baseline (2), leakage-safe validation (2), interpretation and scope (2). If needed, submit an analysis of the printed output with pseudocode. Optional extension: implement the same train/validation/test plan with scikit-learn pipelines.</p></article><nav class="lesson-nav" aria-label="Lesson navigation"><a href="02_exploration.html">← Explore formulation space with PCA and clustering</a><a href="04_active-learning-and-bo.html">Next: Active learning and Bayesian optimization →</a></nav></main><footer><div><strong>AI &amp; Formulation</strong><p>Proposed teaching materials by Zeqing Bao, PhD. Not an officially approved University of Toronto course.</p></div><a href="../index.html">Course overview ↑</a></footer></body></html>
