@@ -29,6 +29,8 @@
           const colab = block.querySelector(".colab-launch");
           colab.href = "https://colab.research.google.com/github/"+config.repository+"/blob/"+config.commit+"/online/colab/"+encodeURIComponent(notebook);
           colab.textContent = "Run directly in Colab ↗";
+          const download = block.querySelector(".colab-download");
+          if (download) { download.textContent = "Download independent notebook copy ↓"; }
         }
         if(browserReady) {
           const url = new URL("play/lab/index.html",root);
@@ -36,7 +38,7 @@
           show(block.querySelector(".lite-launch"),url.href);
         }
         if(colabReady || browserReady) {
-          block.querySelector(".online-status").textContent = "Run the online setup cells, then the remaining lesson. Save or download a copy of your work. The downloadable self-contained notebook and printed results remain available.";
+          block.querySelector(".online-status").textContent = "Run the online setup cells, then the remaining lesson. Colab: save a copy in your own Drive or download your work. Browser lab: edits remain in your browser storage. The instructor’s published notebook is unchanged.";
         }
       });
     } catch (_) {
