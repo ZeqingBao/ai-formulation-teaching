@@ -1,0 +1,15 @@
+const assert=require('assert'),fs=require('fs'),vm=require('vm'),path=require('path'),E=require('./eda.js');
+const sandbox={window:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'eda-data.js'),'utf8'),sandbox);
+const rows=sandbox.window.EDA_DATA,valid=rows.filter(r=>r['Formulation Quality']===1),fail=rows.filter(r=>r['Formulation Quality']===0);
+assert.equal(rows.length,176);assert.equal(valid.length,133);assert.equal(fail.length,43);
+assert(fail.every(r=>r.Size===1000&&r.PDI===1));
+const x=valid.map(r=>r.Drug),y=valid.map(r=>r.Size);
+const near=(a,b)=>assert(Math.abs(a-b)<1e-10,`${a} != ${b}`);
+for(const b of [5,12,30])assert.equal(E.hist(y,b).counts.reduce((a,v)=>a+v,0),133);
+const standard=E.stats(E.scale(x,'standard'));near(standard.mean,0);near(standard.sd,1);
+const minmax=E.stats(E.scale(y,'minmax'));near(minmax.min,0);near(minmax.max,1);
+const robust=E.stats(E.scale(y,'robust'));near(robust.median,0);near(robust.iqr,1);
+near(E.relation(x,x).r,1);near(E.relation(x,y).r,E.relation(E.scale(x,'standard'),E.scale(y,'standard')).r);
+assert.equal(E.relation([1,1,1],[1,2,3]).r,null);
+assert.equal(E.scale([1,1,1],'standard').every(v=>v===0),true);
+const stats=E.stats(y);console.log(JSON.stringify({rows:rows.length,valid:valid.length,failed:fail.length,median_size:stats.median,mean_size:stats.mean,sd_size:stats.sd,pearson_drug_size:E.relation(x,y).r,checks:'passed'}));

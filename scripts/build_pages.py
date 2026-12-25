@@ -24,6 +24,9 @@ def main():
     for folder,pattern in [("assets","*.css"),("assets","*.js"),("assets","*.png"),("modules","*.html"),("notebooks","*.ipynb"),("online/colab","*.ipynb")]:
         files+=sorted((ROOT/folder).glob(pattern))
     files += [ROOT/"data"/x for x in ["README.md","SDL5_Nano_LICENSE.txt","nano_aggregated.csv"]]
+    # Separate EDA prototype: preserve the existing course site and allowlist public teaching assets only.
+    files += [ROOT/"prototype"/name for name in ["index.html","advanced.html","style.css","eda-data.js","eda.js","app.js","eda_example.py"]]
+    subprocess.run(["node",str(ROOT/"prototype"/"verify.js")],cwd=ROOT,check=True)
     for f in files:copy(f,dest/f.relative_to(ROOT))
     browser_ready=False
     if not args.static_only:
