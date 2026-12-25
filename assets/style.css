@@ -5,4 +5,4 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 .chart{margin:0 0 22px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:10px}.chart img{display:block;max-width:100%;height:auto;margin:auto}.chart figcaption{color:var(--muted);font-size:.85rem;text-align:center;margin-top:8px}
 [hidden]{display:none!important}.online-actions{margin-top:18px}.online-actions .note{margin:7px 0 8px;max-width:780px}.plain-download{font-size:.9rem}.online-grid .setup-card{min-width:0}
-.online-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px}.online-actions .colab-download{order:-1}.online-actions .online-status{flex-basis:100%}
+.online-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.online-actions .online-status{flex-basis:100%}
